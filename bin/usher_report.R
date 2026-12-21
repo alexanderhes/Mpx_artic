@@ -24,7 +24,7 @@ output_file      <- args[5]
 
 # ==============================================================================
 # 1. Extract tip labels from FASTA headers
-#    Header format: >barcode01_SAMPLE001 NC_063383_artic-network/fieldbioinformatics_1.8.5
+#    Header format: >barcode01_SAMPLE001 NC_063383_artic-network/fieldbioinformatics_1.12.1
 #    Tip label:      barcode01_SAMPLE001  (first word only, no ">")
 # ==============================================================================
 fasta_lines  <- readLines(fasta_file)

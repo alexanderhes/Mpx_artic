@@ -1,0 +1,27 @@
+Chrom	ChromStart	ChromEnd	locus tag	Comment
+NC_003310.1	0	1500		mask from beginning (added for parity with mask_cladeII.bed)
+NC_003310.1	8558	8672		indel variation and long repetitive elements
+NC_003310.1	18148	18168		Next to stretch of Ns, suspicious
+NC_003310.1	19118	19238		termini of clade Ib deletion are sometimes incorrectly called
+NC_003310.1	20088	20288		termini of clade Ib deletion are sometimes incorrectly called
+NC_003310.1	20438	20468		triple mutation in Ib is inconsistently called
+NC_003310.1	23079	23108		homopolymer stretch
+NC_003310.1	31757	31802		Indel often incorrectly called
+NC_003310.1	78080	78090		Likely reversion to reference in some INRB sequences only
+NC_003310.1	109670	109680		Lots of ambiguous right next to start of Ns
+NC_003310.1	109940	109960		Indel often incorrectly called
+NC_003310.1	123580	123610		Right next to stretch of Ns in INRB sequences only
+NC_003310.1	138210	138534		indel variation and long repetitive elements
+NC_003310.1	141934	142025		indel variation and long repetitive elements
+NC_003310.1	144975	145055		indel variation and long repetitive elements
+NC_003310.1	148678	148876		indel variation and long repetitive elements
+NC_003310.1	150183	150230		indel variation and long repetitive elements
+NC_003310.1	152380	152615		indel variation and long repetitive elements
+NC_003310.1	157835	157885		homopolymer/tandem repeats
+NC_003310.1	159106	159116		Mutation right next to stretch of Ns, INRB sequences only
+NC_003310.1	162896	162926		indel variation and long repetitive elements
+NC_003310.1	169339	169594		indel variation and long repetitive elements
+NC_003310.1	177501	177607		indel variation and long repetitive elements
+NC_003310.1	178760	179098		indel variation and long repetitive elements
+NC_003310.1	180848	180908		Indel sometimes called messily
+NC_003310.1	190480	196858		mask from end (6378) - terminal inverted repeat (added for parity with mask_cladeII.bed)

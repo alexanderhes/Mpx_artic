@@ -22,13 +22,19 @@ workflow CONSENSUS {
     }
     def run = run_names[0]
 
+    // Consensus mode cannot infer the clade: there are no reads to map, so
+    // main.nf requires an explicit --clade here. Every genome in the run is
+    // placed in that clade's tree.
+    def clade = params.clade
+    def assets = params.clade_assets[clade]
+
     fasta_files = channel
         .fromPath(params.fasta, checkIfExists: true)
         .collect()
         .map { files -> tuple(run, files) }
 
     // Validate inputs, rename headers to sample IDs and orient to the reference
-    PREPARE_CONSENSUS(fasta_files, samplesheet, file(params.usher_ref))
+    PREPARE_CONSENSUS(fasta_files, samplesheet, file(assets.usher_ref))
 
     prepared_samplesheet = PREPARE_CONSENSUS.out.samplesheet
 
@@ -36,11 +42,15 @@ workflow CONSENSUS {
     NEXTCLADE(PREPARE_CONSENSUS.out.combined_fasta)
 
     // UShER phylogenetic placement and closest-neighbor report
-    USHER_PLACEMENT(PREPARE_CONSENSUS.out.combined_fasta, prepared_samplesheet)
+    USHER_PLACEMENT(PREPARE_CONSENSUS.out.combined_fasta, prepared_samplesheet, clade)
+
+    // The report carries its clade; the summary only needs the table.
+    neighbor_report = USHER_PLACEMENT.out.neighbor_report
+        .map { run_name, _clade, tsv -> tuple(run_name, tsv) }
 
     // Combine Nextclade and UShER neighbor results with the samplesheet
     CONSENSUS_SUMMARY(
-        NEXTCLADE.out.nextclade_csv.join(USHER_PLACEMENT.out.neighbor_report),
+        NEXTCLADE.out.nextclade_csv.join(neighbor_report),
         prepared_samplesheet
     )
 

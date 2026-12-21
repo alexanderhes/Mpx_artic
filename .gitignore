@@ -5,6 +5,10 @@ work/
 # Data and results (Should stay local)
 data/
 results/
+
+# Symlinks to sequencing run folders on the N drive. Local only: the targets are
+# outside the repo and differ per machine, so nothing here is ever committed.
+local_runs/
 *.fastq
 *.bam
 *.vcf

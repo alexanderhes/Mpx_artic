@@ -1,21 +1,23 @@
 process USHER_PLACE {
     container 'quay.io/biocontainers/usher:0.6.6--hdd55de9_4'
-    publishDir "${params.output_dir}/${run_name}/usher", mode: 'copy'
+    // One directory per clade: a mixed run places samples in two trees, and
+    // the reports would otherwise overwrite each other.
+    publishDir "${params.output_dir}/${run_name}/usher/clade${clade}", mode: 'copy'
 
     cpus 8
 
     input:
-    tuple val(run_name), path(masked_vcf), path(pb_file), path(metadata)
+    tuple val(run_name), val(clade), path(masked_vcf), path(pb_file), path(metadata)
 
     output:
-    tuple val(run_name), path("${run_name}_full_tree_global.nwk"),      emit: global_nwk
-    tuple val(run_name), path("${run_name}_full_tree_global.json"),     emit: global_json
-    tuple val(run_name), path("${run_name}_full_tree_optimized.nwk"),   emit: optimized_nwk
-    tuple val(run_name), path("${run_name}_full_tree_optimized.json"),  emit: optimized_json
-    tuple val(run_name), path("${run_name}_context_tree.nwk"),          emit: context_nwk
-    tuple val(run_name), path("${run_name}_context_tree.json"),         emit: context_json
-    tuple val(run_name), path("${run_name}_final_report.tsv"),          emit: final_report
-    tuple val(run_name), path("${run_name}_final_report_10SNPs.tsv"),   emit: report_10snps
+    tuple val(run_name), val(clade), path("${run_name}_full_tree_global.nwk"),      emit: global_nwk
+    tuple val(run_name), val(clade), path("${run_name}_full_tree_global.json"),     emit: global_json
+    tuple val(run_name), val(clade), path("${run_name}_full_tree_optimized.nwk"),   emit: optimized_nwk
+    tuple val(run_name), val(clade), path("${run_name}_full_tree_optimized.json"),  emit: optimized_json
+    tuple val(run_name), val(clade), path("${run_name}_context_tree.nwk"),          emit: context_nwk
+    tuple val(run_name), val(clade), path("${run_name}_context_tree.json"),         emit: context_json
+    tuple val(run_name), val(clade), path("${run_name}_final_report.tsv"),          emit: final_report
+    tuple val(run_name), val(clade), path("${run_name}_final_report_10SNPs.tsv"),   emit: report_10snps
 
     script:
     """

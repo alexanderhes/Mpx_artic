@@ -66,6 +66,17 @@ usage() {
     echo "                               -> typing + phylogeny"
     echo "  -f, --fasta-dir   N-drive folder with the consensus FASTA files (required with -m consensus),"
     echo "                    relative to the styrt share, e.g. /Virologi/NGS/<folder>/<run>"
+    echo "  -c, --clade       auto (default): decide per sample by mapping reads to both"
+    echo "                    clade references, so one run may mix clades. Each sample"
+    echo "                    gets its own reference, primer scheme and UShER tree."
+    echo "                    I:  force clade Ia/Ib,   on NC_003310.1"
+    echo "                    II: force clade IIa/IIb, on NC_063383"
+    echo "                    Forcing only makes sense when you want a known clade"
+    echo "                    applied regardless of the reads. Consensus mode has no"
+    echo "                    reads to map and therefore requires I or II."
+    echo "  -p, --prep        native (default): ligation/native barcoding (SQK-NBD)"
+    echo "                    rapid:            rapid/transposase barcoding (SQK-RBK)"
+    echo "                    Sets the guppyplex read-length filter only."
     exit 1
 }
 
@@ -75,8 +86,10 @@ AGENS=""
 YEAR=""
 MODE="artic"
 FASTA_DIR=""
+CLADE="auto"
+PREP="native"
 
-while getopts "hr:a:y:m:f:" opt; do
+while getopts "hr:a:y:m:f:c:p:" opt; do
     case "$opt" in
         h) usage ;;
         r) RUN="$OPTARG" ;;
@@ -84,6 +97,8 @@ while getopts "hr:a:y:m:f:" opt; do
         y) YEAR="$OPTARG" ;;
         m) MODE="$OPTARG" ;;
         f) FASTA_DIR="$OPTARG" ;;
+        c) CLADE="$OPTARG" ;;
+        p) PREP="$OPTARG" ;;
         ?) usage ;;
     esac
 done
@@ -108,6 +123,24 @@ if [[ "$MODE" = "artic" && -n "$FASTA_DIR" ]]; then
     usage
 fi
 
+if [[ "$CLADE" != "auto" && "$CLADE" != "I" && "$CLADE" != "II" ]]; then
+    echo "Error: --clade must be 'auto', 'I' or 'II', got '$CLADE'."
+    usage
+fi
+
+# Consensus mode starts from finished genomes, so there are no reads to map
+# competitively and the clade cannot be inferred. Fail here rather than ~25
+# minutes into the run.
+if [[ "$MODE" = "consensus" && "$CLADE" = "auto" ]]; then
+    echo "Error: -m consensus cannot infer the clade (no reads to map); pass -c I or -c II."
+    usage
+fi
+
+if [[ "$PREP" != "native" && "$PREP" != "rapid" ]]; then
+    echo "Error: --prep must be 'native' or 'rapid', got '$PREP'."
+    usage
+fi
+
 # Now that arguments are parsed, set a run-specific status file and initialize it.
 if [ -n "${RUN:-}" ]; then
     STATUS_FILE="$HOME/mpx_${RUN}_status.txt"
@@ -115,7 +148,7 @@ else
     STATUS_FILE="$HOME/mpx_unknown_status.txt"
 fi
 printf '[%s] Initialized\n' "$(date +'%Y-%m-%d %H:%M:%S')" > "$STATUS_FILE"
-set_status "Started wrapper. RUN=$RUN AGENS=$AGENS YEAR=$YEAR MODE=$MODE${FASTA_DIR:+ FASTA_DIR=$FASTA_DIR}"
+set_status "Started wrapper. RUN=$RUN AGENS=$AGENS YEAR=$YEAR MODE=$MODE CLADE=$CLADE PREP=$PREP${FASTA_DIR:+ FASTA_DIR=$FASTA_DIR}"
 
 # Set working directory
 cd $HOME
@@ -246,6 +279,33 @@ function trim(s) {
     gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
     return s
 }
+# Make a value safe to use as a sequence name and as a path component.
+# Anything outside [A-Za-z0-9._-] is replaced, because such characters are
+# silently destructive further down rather than loudly fatal:
+#   - minimap2 and gofasta cut sequence names at the first whitespace, so
+#     a name like "neg kontroll" reaches UShER as "neg";
+#   - R_summary.R splits seqName on the first space, so the sample drops out
+#     of the summary join with no error;
+#   - Clair3 shlex-splits its input paths, and Clair3 < 2.0.5 responded to a
+#     space by calling no variants at all, silently.
+# MinKNOW always writes barcode directories as "barcodeNN", whatever the kit.
+# Sample sheets name the barcode after the kit instead: native barcoding gives
+# NB01, rapid gives RB01, and older sheets simply said Barcode01. Map them all
+# onto the directory name by their number, so switching kit does not silently
+# point every sample at a directory that does not exist.
+function norm_barcode(s,   digits) {
+    if (s == "") return ""
+    digits = s
+    gsub(/[^0-9]/, "", digits)
+    if (digits == "") return tolower(s)   # e.g. "unclassified"
+    return sprintf("barcode%02d", digits + 0)
+}
+function safe_id(s,   out) {
+    out = s
+    gsub(/[^A-Za-z0-9._-]+/, "_", out)
+    gsub(/^_+|_+$/, "", out)
+    return out
+}
 #Header processing
 NR == 1 {
     #Save number of columns in header
@@ -308,14 +368,26 @@ $0 ~ /^[[:space:]]*$/ { next }
         exit 1
     }
     #Store values using column indices
-    sid = trim($prove_col)
-    rn  = trim($runname_col)
+    sid_raw = trim($prove_col)
+    rn_raw  = trim($runname_col)
+    sid = safe_id(sid_raw)
+    rn  = safe_id(rn_raw)
+    if (sid != sid_raw) {
+        print "NOTE: line " NR ": sample id \"" sid_raw "\" contains characters that break downstream tools; using \"" sid "\"" > "/dev/stderr"
+    }
+    if (rn != rn_raw) {
+        print "NOTE: line " NR ": run name \"" rn_raw "\" contains characters that break downstream tools; using \"" rn "\"" > "/dev/stderr"
+    }
     
     # 1. Get the barcode from the CSV
     raw_bc = trim($barcode_col)
     
-    # 2. Force it to lowercase (Barcode01 -> barcode01)
-    bc = tolower(raw_bc)
+    # 2. Map the sheet's barcode name onto MinKNOW's directory name
+    #    (NB01 / RB01 / Barcode01 -> barcode01)
+    bc = norm_barcode(raw_bc)
+    if (bc != tolower(raw_bc)) {
+        print "NOTE: line " NR ": barcode \"" raw_bc "\" read as \"" bc "\"" > "/dev/stderr"
+    }
     #See if important data is missing
     if (sid == "" || rn == "" || (mode == "artic" && bc == "")) {
         print "ERROR: required field empty at line " NR > "/dev/stderr"
@@ -334,6 +406,8 @@ $0 ~ /^[[:space:]]*$/ { next }
         } else if (i == barcode_col) {
             # 4. Use the lowercase barcode for the column value too
             out[++out_idx] = bc
+        } else if (i == runname_col) {
+            out[++out_idx] = rn
         } else {
             out[++out_idx] = trim($i)
         }
@@ -378,7 +452,7 @@ nextflow pull alexanderhes/Mpx_artic -r $VERSION || {
 
 # 3. Run it directly from the GitHub handle
 # Consensus mode: pass the FASTA files (glob is expanded by Nextflow, not the shell)
-NF_ARGS=(--input_dir "$FINAL_SAMPLESHEET")
+NF_ARGS=(--input_dir "$FINAL_SAMPLESHEET" --clade "$CLADE" --prep "$PREP")
 if [ "$MODE" = "consensus" ]; then
     NF_ARGS+=(--fasta "${TMP_DIR}/*.{fa,fasta,fna,fa.gz,fasta.gz,fna.gz}")
 fi

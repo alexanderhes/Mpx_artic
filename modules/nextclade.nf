@@ -1,6 +1,6 @@
 process NEXTCLADE {
     publishDir "${params.output_dir}/${run_name}/nextclade_output", mode: 'copy'
-    container 'nextstrain/nextclade:3.9.1'
+    container 'nextstrain/nextclade:3.30.0'
 
 
     input:

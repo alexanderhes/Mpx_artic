@@ -1,6 +1,15 @@
 // -------------------------------------------------------------------------
-// UShER phylogenetic placement
+// UShER phylogenetic placement, for ONE clade.
 // Shared by the ARTIC and consensus workflows.
+//
+// The ARTIC workflow invokes this once per clade present in the run (see
+// workflows/artic.nf), so a single run can place some samples in the clade I
+// tree and others in the clade II tree. The clade is a plain value here, not
+// a channel: each invocation handles exactly one clade, which keeps the
+// intermediate processes free of clade plumbing.
+//
+// The reference, mask and tree must all agree: `usher` needs the VCF to be in
+// the same coordinate system as the tree it is placing into.
 // -------------------------------------------------------------------------
 
 include { USHER_DOWNLOAD }      from '../modules/usher_download'
@@ -13,23 +22,26 @@ include { USHER_REPORT }        from '../modules/usher_report'
 
 workflow USHER_PLACEMENT {
     take:
-    combined_fasta  // (run_name, combined consensus fasta)
+    combined_fasta  // (run_name, combined consensus fasta) for this clade only
     samplesheet     // path to samplesheet (contains SampleDate)
+    clade           // 'I' or 'II'
 
     main:
-    // Download latest global mpox tree and metadata
-    USHER_DOWNLOAD()
+    def assets = params.clade_assets[clade]
 
-    // Align combined consensus sequences against the reference
+    // Download this clade's global tree and metadata
+    USHER_DOWNLOAD(combined_fasta.map { run_name, _fasta -> tuple(run_name, clade) })
+
+    // Align combined consensus sequences against this clade's reference
     USHER_ALIGN(
         combined_fasta,
-        file(params.usher_ref)
+        file(assets.usher_ref)
     )
 
     // Build padded MSA from SAM
     USHER_MSA(
         USHER_ALIGN.out.sam_file,
-        file(params.usher_ref)
+        file(assets.usher_ref)
     )
 
     // Generate VCF from MSA
@@ -37,32 +49,31 @@ workflow USHER_PLACEMENT {
         USHER_MSA.out.msa_fasta
     )
 
-    // Mask problem sites from VCF
+    // Mask problem sites from VCF, using this clade's mask
     USHER_MASK_VCF(
         USHER_MAKE_VCF.out.raw_vcf,
-        file(params.usher_mask)
+        file(assets.usher_mask)
     )
 
-    // Place samples in global tree and generate reports
+    // Place samples in the global tree and generate reports
     usher_place_input = USHER_MASK_VCF.out.masked_vcf
-        .combine(USHER_DOWNLOAD.out.pb_file)
-        .combine(USHER_DOWNLOAD.out.metadata)
+        .map { run_name, vcf -> tuple(run_name, clade, vcf) }
+        .combine(USHER_DOWNLOAD.out.pb_file.map  { _r, _c, pb -> pb })
+        .combine(USHER_DOWNLOAD.out.metadata.map { _r, _c, md -> md })
 
     USHER_PLACE(usher_place_input)
 
-    USHER_PLACE.out.final_report.view { "UShER report: \$it" }
-
     // Closest-neighbor R report
     usher_report_input = USHER_PLACE.out.optimized_nwk
+        .map { run_name, _c, nwk -> tuple(run_name, nwk) }
         .join(combined_fasta)
-        .combine(USHER_DOWNLOAD.out.metadata)
+        .map { run_name, nwk, fasta -> tuple(run_name, clade, nwk, fasta) }
+        .combine(USHER_DOWNLOAD.out.metadata.map { _r, _c, md -> md })
 
     USHER_REPORT(usher_report_input, samplesheet)
 
-    USHER_REPORT.out.neighbor_report.view { "Closest neighbor report: \$it" }
-
     emit:
-    neighbor_report = USHER_REPORT.out.neighbor_report  // (run_name, closest_neighbor_report.tsv)
+    neighbor_report = USHER_REPORT.out.neighbor_report  // (run_name, clade, tsv)
     optimized_nwk   = USHER_PLACE.out.optimized_nwk
     final_report    = USHER_PLACE.out.final_report
 }
